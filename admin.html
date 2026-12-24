@@ -1,0 +1,57 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>অ্যাডমিন প্যানেল</title>
+<style>
+body{margin:0;padding:16px;font-family:sans-serif;background:#fff;color:#10232b}
+input,button{box-sizing:border-box;width:100%;padding:12px;margin:4px 0 12px;font-size:16px;border:1px solid #9bb;border-radius:8px}
+button{background:#10232b;color:#fff}li{margin:8px 0}li button{width:auto;padding:4px 10px;margin:0 8px;background:#a82b2b}
+#msg{font-weight:700}
+</style></head><body>
+<h1>অ্যাডমিন প্যানেল</h1>
+<label>GitHub Token<input id="token" type="password" autocomplete="off"></label>
+<label>শিরোনাম<input id="title"></label>
+<label>থাম্বনেইল ছবি<input id="file" type="file" accept="image/*"></label>
+<label>ডাউনলোড লিংক<input id="link" type="url" placeholder="https://"></label>
+<button id="add">পোস্ট করুন</button>
+<p id="msg"></p><h2>পোস্ট করা ভিডিও</h2><ul id="list"></ul>
+<script>
+const API='https://api.github.com/repos/Maruf-000/video-app/contents/';
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+try{$('token').value=localStorage.getItem('gh')||''}catch(e){}
+const gh=(path,opt={})=>fetch(API+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+$('token').value.trim(),Accept:'application/vnd.github+json'}});
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+async function put(path,content,sha){
+  const r=await gh(path,{method:'PUT',body:JSON.stringify({message:'update '+path,content,sha})});
+  if(!r.ok)throw Error(r.status);
+}
+async function load(){
+  const r=await gh('videos.json');
+  if(r.status===404){const repo=await gh('');if(!repo.ok)throw Error(repo.status);return{videos:[]}}
+  if(!r.ok)throw Error(r.status);
+  const f=await r.json();return{videos:JSON.parse(unb64(f.content)),sha:f.sha};
+}
+const save=(videos,sha)=>put('videos.json',b64(JSON.stringify(videos,null,1)),sha);
+function shrink(file){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/i.width);c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8).split(',')[1])};i.onerror=no;i.src=URL.createObjectURL(file)})}
+function render(videos){
+  $('list').textContent='';
+  videos.forEach(v=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=v.title;b.textContent='মুছুন';
+    b.onclick=()=>run(async()=>{const d=await load(),left=d.videos.filter(x=>x.id!==v.id);await save(left,d.sha);render(left);say('মোছা হয়েছে।')});
+    li.append(b);$('list').append(li)});
+}
+async function run(job){
+  $('add').disabled=true;say('অপেক্ষা করুন…');
+  try{try{localStorage.setItem('gh',$('token').value.trim())}catch(e){}await job()}
+  catch(e){say('হয়নি। Token ও তার permission পরীক্ষা করুন। ('+e.message+')')}
+  $('add').disabled=false;
+}
+$('add').onclick=()=>run(async()=>{
+  const title=$('title').value.trim(),link=$('link').value.trim(),file=$('file').files[0];
+  if(!title||!file||!link.startsWith('https://'))return say('শিরোনাম, ছবি ও https লিংক, তিনটিই দিন।');
+  const d=await load(),id=Date.now(),thumb='thumbs/'+id+'.jpg';
+  await put(thumb,await shrink(file));
+  d.videos.unshift({id,title,thumb,link});await save(d.videos,d.sha);
+  render(d.videos);$('title').value=$('link').value=$('file').value='';
+  say('পোস্ট হয়েছে। অ্যাপে দেখাতে ১-৩ মিনিট লাগতে পারে।');
+});
+if($('token').value)run(async()=>{render((await load()).videos);say('')});
+</script></body></html>
