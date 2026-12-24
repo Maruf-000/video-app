@@ -32,6 +32,7 @@ async function load(){
 }
 const save=(videos,sha)=>put('videos.json',b64(JSON.stringify(videos,null,1)),sha);
 function shrink(file){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/i.width);c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8).split(',')[1])};i.onerror=no;i.src=URL.createObjectURL(file)})}
+function raw(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(Error('ছবি পড়া যাচ্ছে না'));r.readAsDataURL(file)})}
 function render(videos){
   $('list').textContent='';
   videos.forEach(v=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=v.title;b.textContent='মুছুন';
@@ -41,14 +42,14 @@ function render(videos){
 async function run(job){
   $('add').disabled=true;say('অপেক্ষা করুন…');
   try{try{localStorage.setItem('gh',$('token').value.trim())}catch(e){}await job()}
-  catch(e){say('হয়নি। Token ও তার permission পরীক্ষা করুন। ('+e.message+')')}
+  catch(e){say('হয়নি: '+(e.message||e)+([401,403,404].includes(+e.message)?' (Token বা তার permission পরীক্ষা করুন)':''))}
   $('add').disabled=false;
 }
 $('add').onclick=()=>run(async()=>{
   const title=$('title').value.trim(),link=$('link').value.trim(),file=$('file').files[0];
   if(!title||!file||!link.startsWith('https://'))return say('শিরোনাম, ছবি ও https লিংক, তিনটিই দিন।');
   const d=await load(),id=Date.now(),thumb='thumbs/'+id+'.jpg';
-  await put(thumb,await shrink(file));
+  await put(thumb,await shrink(file).catch(()=>raw(file)));
   d.videos.unshift({id,title,thumb,link});await save(d.videos,d.sha);
   render(d.videos);$('title').value=$('link').value=$('file').value='';
   say('পোস্ট হয়েছে। অ্যাপে দেখাতে ১-৩ মিনিট লাগতে পারে।');
