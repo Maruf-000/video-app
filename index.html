@@ -9,26 +9,48 @@ article{margin:0 0 20px}img{width:100%;aspect-ratio:16/9;object-fit:cover;backgr
 h2{font-size:17px;margin:8px 0}button{width:100%;padding:12px;border:0;border-radius:8px;background:#ffc64b;color:#10232b;font-size:16px;font-weight:700}
 </style></head><body><main id="list">লোড হচ্ছে…</main>
 <script>
-const NEED=5, list=document.getElementById('list');
+const BOT='TrendingVide0s_bot', list=document.getElementById('list');
 window.Telegram?.WebApp?.ready();
+
 const get=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
 const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const WORKER=''; // এখানে আপনার Worker লিংক বসান, শেষে / ছাড়া
+(function(){
+  const t=window.Telegram?.WebApp;
+  if(!WORKER||!t?.initData||get('welcomed'))return;
+  const send=()=>fetch(WORKER+'/hello',{method:'POST',mode:'no-cors',body:t.initData}).then(()=>set('welcomed',1)).catch(()=>{});
+  if(t.initDataUnsafe.user?.allows_write_to_pm)send();
+  else if(t.isVersionAtLeast('6.9'))t.requestWriteAccess(ok=>{if(ok)send()});
+})();
+const start=window.Telegram?.WebApp?.initDataUnsafe?.start_param||new URLSearchParams(location.search).get('tgWebAppStartParam');
 fetch('videos.json?t='+Date.now()).then(r=>{if(r.status===404)return[];if(!r.ok)throw 0;return r.json()}).then(videos=>{
   list.textContent=videos.length?'':'এখনো কোনো ভিডিও নেই।';
+  const one=videos.filter(v=>'v'+v.id===start);
+  if(one.length){const all=document.createElement('button');all.textContent='সব ভিডিও দেখুন';all.onclick=()=>{location.href=location.pathname};setTimeout(()=>list.append(all));videos=one}
   videos.forEach(v=>{
+    const NEED=v.ads||5,share=document.createElement('button');
+    share.textContent='↗ শেয়ার করুন';share.style.cssText='margin-top:8px;background:#24404a;color:#eef6f4';
+    share.onclick=()=>{const u='https://t.me/share/url?url='+encodeURIComponent(`https://t.me/${BOT}?startapp=v${v.id}`)+'&text='+encodeURIComponent(v.title),t=window.Telegram?.WebApp;t?.initData?t.openTelegramLink(u):window.open(u,'_blank')};
     const a=document.createElement('article'),i=document.createElement('img'),h=document.createElement('h2'),b=document.createElement('button');
     i.src=v.thumb;i.alt='';h.textContent=v.title;
-    let n=get('ads_'+v.id),busy=false;
+    let n=get('ads_'+v.id),busy=false,opened=false,waiting=false;
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&waiting)b.click()});
     const label=()=>b.textContent=n>=NEED?'ডাউনলোড করুন':`🔒 অ্যাড দেখে আনলক করুন (${n}/${NEED})`;
     b.onclick=async()=>{
       if(n>=NEED){const t=window.Telegram?.WebApp;t?.initData?t.openLink(v.link):location.href=v.link;return}
-      if(busy)return;busy=true;
+      if(busy)return;
+      if(v.direct&&!opened&&n===0){
+        opened=waiting=true;b.textContent='ফিরে এসে এখানে চাপুন';
+        const t=window.Telegram?.WebApp;t?.initData?t.openLink(v.direct):window.open(v.direct,'_blank');
+        return;
+      }
+      waiting=false;busy=true;
       try{await show_12562440();n++;set('ads_'+v.id,n);label()}
-      catch(e){alert('অ্যাড লোড হয়নি, একটু পরে চেষ্টা করুন।')}
+      catch(e){label();alert('অ্যাড লোড হয়নি, একটু পরে চেষ্টা করুন।')}
       busy=false;
     };
     const pic=document.createElement('div');pic.className='pic';pic.append(i);pic.onclick=()=>b.click();
-    label();a.append(pic,h,b);list.append(a);
+    label();a.append(pic,h,b,share);list.append(a);
   });
 }).catch(()=>list.textContent='ভিডিও লোড হয়নি। আবার খুলুন।');
 </script></body></html>

@@ -11,6 +11,8 @@ button{background:#10232b;color:#fff}li{margin:8px 0}li button{width:auto;paddin
 <label>শিরোনাম<input id="title"></label>
 <label>থাম্বনেইল ছবি<input id="file" type="file" accept="image/*"></label>
 <label>ডাউনলোড লিংক<input id="link" type="url" placeholder="https://"></label>
+<label>কয়টি অ্যাড দেখতে হবে<input id="ads" type="number" min="1" max="20" value="5"></label>
+<label>ডিরেক্ট লিংক (না চাইলে খালি রাখুন)<input id="direct" type="url" placeholder="https://"></label>
 <button id="add">পোস্ট করুন</button>
 <p id="msg"></p><h2>পোস্ট করা ভিডিও</h2><ul id="list"></ul>
 <script>
@@ -33,11 +35,15 @@ async function load(){
 const save=(videos,sha)=>put('videos.json',b64(JSON.stringify(videos,null,1)),sha);
 function shrink(file){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/i.width);c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8).split(',')[1])};i.onerror=no;i.src=URL.createObjectURL(file)})}
 function raw(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(Error('ছবি পড়া যাচ্ছে না'));r.readAsDataURL(file)})}
+let editing=null;
 function render(videos){
   $('list').textContent='';
-  videos.forEach(v=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=v.title;b.textContent='মুছুন';
+  videos.forEach(v=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=`${v.title} (${v.ads||5}টি অ্যাড)`;
+    const e=document.createElement('button'),c=document.createElement('button');e.textContent='বদলান';c.textContent='লিংক কপি';e.style.background=c.style.background='#245a6b';
+    e.onclick=()=>{editing=v.id;$('title').value=v.title;$('link').value=v.link;$('ads').value=v.ads||5;$('direct').value=v.direct||'';$('add').textContent='আপডেট করুন';scrollTo(0,0)};
+    c.onclick=()=>{const u='https://t.me/TrendingVide0s_bot?startapp=v'+v.id;navigator.clipboard.writeText(u).then(()=>say('কপি হয়েছে: '+u),()=>say(u))};b.textContent='মুছুন';
     b.onclick=()=>run(async()=>{const d=await load(),left=d.videos.filter(x=>x.id!==v.id);await save(left,d.sha);render(left);say('মোছা হয়েছে।')});
-    li.append(b);$('list').append(li)});
+    li.append(e,c,b);$('list').append(li)});
 }
 async function run(job){
   $('add').disabled=true;say('অপেক্ষা করুন…');
@@ -46,12 +52,18 @@ async function run(job){
   $('add').disabled=false;
 }
 $('add').onclick=()=>run(async()=>{
-  const title=$('title').value.trim(),link=$('link').value.trim(),file=$('file').files[0];
-  if(!title||!file||!link.startsWith('https://'))return say('শিরোনাম, ছবি ও https লিংক, তিনটিই দিন।');
-  const d=await load(),id=Date.now(),thumb='thumbs/'+id+'.jpg';
-  await put(thumb,await shrink(file).catch(()=>raw(file)));
-  d.videos.unshift({id,title,thumb,link});await save(d.videos,d.sha);
-  render(d.videos);$('title').value=$('link').value=$('file').value='';
+  const title=$('title').value.trim(),link=$('link').value.trim(),direct=$('direct').value.trim(),ads=Number($('ads').value),file=$('file').files[0];
+  if(!title||(!file&&!editing)||!link.startsWith('https://'))return say('শিরোনাম, ছবি ও https লিংক দিন।');
+  if(!Number.isInteger(ads)||ads<1||ads>20)return say('অ্যাড সংখ্যা ১ থেকে ২০ দিন।');
+  if(direct&&!direct.startsWith('https://'))return say('ডিরেক্ট লিংক https দিয়ে শুরু হতে হবে।');
+  const d=await load(),id=editing||Date.now(),old=d.videos.find(v=>v.id===id);
+  if(editing&&!old)return say('পোস্টটি আর নেই।');
+  let thumb=old?.thumb;
+  if(file){thumb='thumbs/'+Date.now()+'.jpg';await put(thumb,await shrink(file).catch(()=>raw(file)))}
+  const item={id,title,thumb,link,ads,direct};
+  if(old)d.videos[d.videos.indexOf(old)]=item;else d.videos.unshift(item);
+  await save(d.videos,d.sha);render(d.videos);
+  editing=null;$('add').textContent='পোস্ট করুন';$('title').value=$('link').value=$('direct').value=$('file').value='';
   say('পোস্ট হয়েছে। অ্যাপে দেখাতে ১-৩ মিনিট লাগতে পারে।');
 });
 if($('token').value)run(async()=>{render((await load()).videos);say('')});
